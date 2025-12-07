@@ -8,29 +8,69 @@ import math
 # CORE PPA LOGIC (Book & Page Protocol)
 # ==========================================
 
-BOOK_BASE = 0x20000
-PAGE_BASE = 0x4E00
-GRID_SIZE = 20000
+GRID_SIZE = 10000
 SUPER_BASE = GRID_SIZE * GRID_SIZE 
 RESERVE_SIZE = 1000
 
+def get_glyph_from_id(n: int) -> str:
+    """
+    Maps an integer (0-9999) to a distinct non-Chinese symbol.
+    We hop through 'Cool Zones' in Unicode.
+    """
+    n = n % 10000 # Safety cap
+    
+    if n < 2000:
+        # Zone 1: Standard Math & Tech (∀, ∜, ⨀)
+        return chr(0x2200 + n)
+    elif n < 3000:
+        # Zone 2: Geometric Shapes (⬡, ◰, ⯃)
+        return chr(0x2B00 + (n - 2000))
+    elif n < 4000:
+        # Zone 3: Braille & Glagolitic (⠵, Ⰳ) - Looks encrypted
+        return chr(0x2800 + (n - 3000))
+    else:
+        # Zone 4: Yi Syllables (ꀀ, ꒌ) - Looks like Alien/Space text
+        # These are technically scripts, but look like pure geometric runes.
+        return chr(0xA000 + (n - 4000))
+
+def get_id_from_glyph(char: str) -> int:
+    """Reverse mapping (simplified logic for demo)"""
+    code = ord(char)
+    if 0x2200 <= code < 0x2200 + 2000: return code - 0x2200
+    if 0x2B00 <= code < 0x2B00 + 1000: return (code - 0x2B00) + 2000
+    if 0x2800 <= code < 0x2800 + 1000: return (code - 0x2800) + 3000
+    if 0xA000 <= code < 0xA000 + 6000: return (code - 0xA000) + 4000
+    return 0 # Fallback
+
 def encode_token(n: int) -> str:
-    """Converts Index -> Visual PPA Token"""
-    if n == 0: return f"{chr(BOOK_BASE)}{chr(PAGE_BASE)}"
+    """Converts Index -> Base 10,000 String"""
+    if n == 0: return f"{get_glyph_from_id(0)}{get_glyph_from_id(0)}"
+    
     result = []
     while n > 0:
+        # 1. Slice off a chunk of 100 Million
         n, chunk = divmod(n, SUPER_BASE)
+        
+        # 2. Split that chunk into Book (10k) and Page (10k)
         book_idx, page_idx = divmod(chunk, GRID_SIZE)
-        result.append(f"{chr(BOOK_BASE + book_idx)}{chr(PAGE_BASE + page_idx)}")
+        
+        # 3. Map to Glyphs
+        book_glyph = get_glyph_from_id(book_idx)
+        page_glyph = get_glyph_from_id(page_idx)
+        
+        result.append(f"{book_glyph}{page_glyph}")
+    
     return "".join(reversed(result))
 
 def decode_token(s: str) -> int:
-    """Converts Visual PPA Token -> Index"""
+    """Converts Base 10,000 String -> Index"""
     n = 0
     for i in range(0, len(s), 2):
-        book_val = ord(s[i]) - BOOK_BASE
-        page_val = ord(s[i+1]) - PAGE_BASE
-        n = n * SUPER_BASE + (book_val * GRID_SIZE) + page_val
+        book_val = get_id_from_glyph(s[i])
+        page_val = get_id_from_glyph(s[i+1])
+        
+        chunk_val = (book_val * GRID_SIZE) + page_val
+        n = n * SUPER_BASE + chunk_val
     return n
 
 def cantor_pair(k1: int, k2: int) -> int:
